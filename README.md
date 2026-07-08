@@ -1,182 +1,209 @@
-# 🧠 Skill Map Agent
+# 🗺️ Skill Map Agent with MCP Server
 
-> An AI-powered agent that analyzes the **real-time industry demand** for any skill and surfaces **live job openings** — all through a clean web interface.
+An AI agent that tells you **how in-demand a skill is** and finds you **real job openings** — all through a simple web interface.
 
----
-
-## 🎯 What It Does
-
-You type a question like:
-
-> *"What's the demand for Generative AI and show me related jobs in India?"*
-
-The agent:
-1. Searches the web to find current industry trends and demand signals for that skill
-2. Queries a live job listings API to fetch real, filtered openings in India
-3. Combines both results and delivers a comprehensive, readable answer
+> **🔌 Built with MCP (Model Context Protocol)**
+> This project uses an **MCP server** to connect AI tools over the network — no local tool code needed. The agent discovers and calls remote tools (like Tavily web search) automatically via a Composio-hosted MCP endpoint, just like plugging a USB device into your computer.
 
 ---
 
-## 🏗️ Architecture Overview
+## What It Does
+
+You ask a question like:
+
+> *"What's the demand for Generative AI and show me jobs in India?"*
+
+The agent searches the web for trends, fetches live job listings, and gives you one clean answer.
+
+---
+
+## Architecture
 
 ```
-┌─────────────────────────────────────────────────────────┐
-│                    Gradio UI (Browser)                  │
-│          gr.Interface — Input box + Output box          │
-└────────────────────────┬────────────────────────────────┘
-                         │  user query (text)
-                         ▼
-┌─────────────────────────────────────────────────────────┐
-│                  skill_agent() function                 │
-│           Wraps agent.invoke() with memory config       │
-└────────────────────────┬────────────────────────────────┘
-                         │
-                         ▼
-┌─────────────────────────────────────────────────────────┐
-│              LangChain Agent  (create_agent)            │
-│                                                         │
-│  Model: NVIDIA NIM — openai/gpt-oss-120b (120B params)  │
-│  Memory: InMemorySaver (LangGraph checkpointer)         │
-│                                                         │
-│  The agent decides WHICH tools to call and in           │
-│  what order, based on the user's query.                 │
-└────────────┬────────────────────────┬───────────────────┘
-             │                        │
-             ▼                        ▼
-┌────────────────────┐    ┌───────────────────────────────┐
-│  skill_demand_tool │    │         search_jobs           │
-│                    │    │                               │
-│  Tavily Search API │    │   JSearch API (RapidAPI)      │
-│  • Web search      │    │   • Live job listings         │
-│  • 5 top results   │    │   • Filtered: India           │
-│  • Advanced depth  │    │   • Intern + Fulltime         │
-│                    │    │   • 0–3 yrs experience        │
-└────────────────────┘    └───────────────────────────────┘
-             │                        │
-             └──────────┬─────────────┘
-                        │  tool results (strings)
-                        ▼
-              Agent synthesizes both results
-              and returns a final text response
+ YOU (browser)
+  │
+  ▼
+┌──────────────┐
+│  Gradio UI   │  ← web page with a text box
+└──────┬───────┘
+       │
+       ▼
+┌──────────────────────────────────────────────┐
+│            LangChain Agent (LLM)             │
+│                                              │
+│  Reads your question, decides which tools    │
+│  to call, then combines the results.         │
+└──────┬──────────────────────────┬────────────┘
+       │                          │
+       ▼                          ▼
+┌──────────────────┐   ┌───────────────────────┐
+│  MCP Tool        │   │  Local Tool           │
+│  (Tavily Search) │   │  (search_jobs)        │
+│                  │   │                       │
+│  Runs on a       │   │  Runs right here in   │
+│  REMOTE server   │   │  your Python code     │
+│  via Composio    │   │  via RapidAPI         │
+└──────────────────┘   └───────────────────────┘
 ```
 
 ---
 
-## 🔄 How It Works — Step by Step
+## 🔌 What is MCP? (The Simple Version)
 
-| Step | What Happens |
-|------|-------------|
-| **1. User Input** | User types a skill-related question into the Gradio UI |
-| **2. Agent Routing** | The LangChain agent reads the query and decides which tools to call |
-| **3. Web Search** | `skill_demand_tool` calls the Tavily API to find industry trend articles |
-| **4. Job Search** | `search_jobs` calls JSearch (RapidAPI) to fetch real job listings from India |
-| **5. Synthesis** | The NVIDIA LLM combines all tool results into a coherent, readable answer |
-| **6. Memory** | `InMemorySaver` stores the conversation thread so context is preserved |
-| **7. Response** | The final answer is displayed in the Gradio output box |
+**MCP = Model Context Protocol**
 
----
+Think of it like a **USB port for AI tools**.
 
-## 🧩 Tech Stack
+- A **USB port** lets you plug in any device (keyboard, mouse, webcam) without writing a driver.
+- **MCP** lets you plug in any tool (web search, GitHub, Slack) without writing Python code for it.
 
-| Component | Technology | Purpose |
-|-----------|-----------|---------|
-| **LLM** | NVIDIA NIM (`openai/gpt-oss-120b`) | Reasoning, tool selection, response generation |
-| **Agent Framework** | LangChain `create_agent` | Orchestrates tool calls in an agentic loop |
-| **Memory** | LangGraph `InMemorySaver` | Persists conversation state across turns |
-| **Web Search Tool** | Tavily Search API | Real-time web search for skill demand data |
-| **Job Search Tool** | JSearch API (RapidAPI) | Live job listings filtered for India |
-| **UI** | Gradio `gr.Interface` | Simple browser-based chat interface |
-| **Config** | `.env` + `python-dotenv` | Secure API key management |
-
----
-
-## 📁 Project Structure
+### Without MCP (the old way)
 
 ```
-SKILL_MAP_AGENT/
-│
-├── app.py          # Main file — agent, tools, and Gradio UI all in one
-├── .env            # API keys (never commit this to GitHub)
-└── README.md       # This file
+You want Tavily search? → Write Python wrapper → Handle auth → Parse results
+You want GitHub?        → Write another wrapper → Handle auth → Parse results
+You want Slack?         → Write yet another one → Handle auth → Parse results
+```
+
+### With MCP (the new way)
+
+```
+You want Tavily search? → Connect to a URL → Done. Agent uses it automatically.
+You want GitHub?        → Connect to a URL → Done.
+You want Slack?         → Connect to a URL → Done.
+```
+
+Someone else has already built and hosted the tool. You just **connect**.
+
+---
+
+## 🔌 MCP in This Project — 3 Simple Steps
+
+The MCP code in `app.py` does exactly 3 things. Here they are:
+
+### Step 1: CREATE the server
+
+```python
+composio = Composio(api_key=composio_key)
+
+server = composio.mcp.create(
+    name="my-tavily-server",
+    toolkits=[{
+        "toolkit": "tavily",
+        "auth_config": "ac_dxSMs_lC_rCG"
+    }]
+)
+```
+
+> **What's happening:** You tell Composio — *"Make me a server that has the Tavily web search tool on it."* Composio creates it in the cloud.
+
+### Step 2: CONNECT to it
+
+```python
+instance = composio.mcp.generate(user_id="...", mcp_config_id=server.id)
+
+client = MultiServerMCPClient({
+    "tavily": {
+        "transport": "http",
+        "url": instance["url"],
+        "headers": {"x-api-key": composio_key}
+    }
+})
+```
+
+> **What's happening:** Composio gives you a unique URL for that server. You point `MultiServerMCPClient` at that URL — this is LangChain's bridge to any MCP server.
+
+### Step 3: FETCH the tools
+
+```python
+mcp_tools = await client.get_tools()
+all_tools = mcp_tools + [search_jobs]  # combine remote + local tools
+```
+
+> **What's happening:** Your app asks the server — *"What tools do you have?"* The server sends back tool names, descriptions, and input formats. LangChain wraps them as Tool objects. The agent now uses MCP tools **exactly like** local `@tool` functions — it can't tell the difference.
+
+### That's it. Three steps: CREATE → CONNECT → FETCH.
+
+```
+Your App ──HTTP──▶ Composio MCP Server ──API──▶ Tavily
+                   (hosts the tool)              (does the search)
 ```
 
 ---
 
-## ⚙️ Setup & Installation
+## Tech Stack
 
-### 1. Clone the repository
+| What | Technology | Why |
+|------|-----------|-----|
+| Brain | NVIDIA NIM (120B model) | Decides which tools to call |
+| Agent | LangChain `create_agent` | Runs the tool-calling loop |
+| Memory | LangGraph `InMemorySaver` | Remembers earlier messages |
+| Web Search | Tavily (via MCP + Composio) | Searches the web for skill demand |
+| Job Search | JSearch API (RapidAPI) | Finds live job listings |
+| UI | Gradio | Simple browser interface |
+
+---
+
+## Setup
+
+### 1. Clone & install
+
 ```bash
 git clone https://github.com/your-username/skill-map-agent.git
 cd skill-map-agent
+python -m venv .venv
+.venv\Scripts\activate         # Windows
+pip install langchain langchain-nvidia-ai-endpoints langgraph gradio requests python-dotenv composio langchain-mcp-adapters
 ```
 
-### 2. Install dependencies
-```bash
-pip install langchain langchain-tavily langchain-nvidia-ai-endpoints langgraph gradio requests python-dotenv
+### 2. Create `.env`
+
+```env
+NVIDIA_API_KEY=your_key_here
+RAPIDAPI_KEY=your_key_here
+COMPOSIO_API_KEY=your_key_here
 ```
 
-### 3. Set up API keys
-
-Create a `.env` file in the project root:
-```
-NVIDIA_API_KEY=your_nvidia_nim_api_key
-TAVILY_API_KEY=your_tavily_api_key
-RAPIDAPI_KEY=your_rapidapi_key
-```
-
-| Key | Where to Get It |
-|-----|----------------|
+| Key | Get it from |
+|-----|------------|
 | `NVIDIA_API_KEY` | [build.nvidia.com](https://build.nvidia.com) |
-| `TAVILY_API_KEY` | [tavily.com](https://tavily.com) |
 | `RAPIDAPI_KEY` | [rapidapi.com → JSearch](https://rapidapi.com/letscrape-6bRBa3QguO5/api/jsearch) |
+| `COMPOSIO_API_KEY` | [composio.dev](https://app.composio.dev) |
 
-### 4. Run the app
+### 3. Set up Composio auth for Tavily
+
+```bash
+pip install composio-core
+composio login
+composio add tavily
+```
+
+Copy the `auth_config` ID from the Composio dashboard and paste it in `app.py`.
+
+### 4. Run
+
 ```bash
 python app.py
 ```
 
-Then open your browser at **http://127.0.0.1:7860**
+Open **http://127.0.0.1:7860** in your browser.
 
 ---
 
-## 💡 Example Queries
+## Example Queries
 
-- `What's the demand for Generative AI and show me jobs in India?`
-- `How in-demand is Python for data science? Find me jobs in Bangalore.`
-- `Tell me about the demand for DevOps engineers and list openings in India.`
-- `What skills are needed for LLM engineering and are there jobs in India?`
-
----
-
-## 🔑 Key Design Decisions
-
-### Why LangChain Agents?
-Instead of hardcoding a fixed pipeline, the agent **reasons** about which tools to call. If the user only asks about demand (no jobs), it skips `search_jobs`. If they ask about multiple skills, it calls tools multiple times.
-
-### Why Tavily for Web Search?
-Tavily is purpose-built for AI agents — it returns clean, structured web results without the noise of raw HTML scraping.
-
-### Why NVIDIA NIM?
-NVIDIA NIM provides access to large open-source models (120B parameters) with fast inference, making it ideal for complex agentic reasoning tasks.
-
-### Why InMemorySaver?
-The `InMemorySaver` checkpointer (from LangGraph) gives the agent **conversation memory** — it can remember what was discussed earlier in the same session, enabling follow-up questions.
-
-### Why Gradio `gr.Interface`?
-`gr.Interface` is the simplest way to wrap a Python function into a web UI — one input, one output, zero boilerplate. Perfect for demos and portfolio projects.
+- *What's the demand for Generative AI and show me jobs in India?*
+- *How in-demand is Python for data science? Find me jobs in Bangalore.*
+- *Tell me about DevOps demand and list openings in India.*
 
 ---
 
-## 🚀 Future Improvements
+## Project Files
 
-- [ ] Add streaming responses for real-time output
-- [ ] Support multiple locations (not just India)
-- [ ] Add a skill comparison feature
-- [ ] Persist memory across sessions using a database
-- [ ] Deploy to Hugging Face Spaces or a cloud server
-
----
-
-## 👨‍💻 Author
-
-Built as a personal project to demonstrate agentic AI, tool use, and real-time data integration using modern LLM frameworks.
+```
+SKILL_MAP_AGENT/
+├── app.py        ← agent + tools + MCP setup + UI (everything in one file)
+├── .env          ← API keys (never commit this)
+├── .gitignore
+└── README.md     ← you are here
+```
